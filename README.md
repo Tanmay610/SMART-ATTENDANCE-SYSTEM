@@ -31,6 +31,13 @@ Features automated student enrollment, multi-threading training workflows, subje
 4. **Desktop User Interface (Tkinter)**:
    - High-contrast graphical user interface built with Tkinter, ttk, and tkmacosx.
    - Live attendance viewer with table Treeview display and subject selection.
+   - Real-time top navigation header with active mode badge, system clock, and seamless view switcher.
+
+5. **Admin / Teacher Management Dashboard**:
+   - **Profile Management**: Customizable instructor credentials, department, and assigned subjects with live MongoDB persistence.
+   - **Multi-Subject Analytics**: Filter and inspect metrics across individual subjects (Hindi, English) or aggregated across All Subjects.
+   - **KPI Cards & Visual Analytics**: Live enrollment counts, attendance rates, average attendance, canvas-based student attendance bar charts, and status distribution donut charts.
+   - **Student Attendance Controls**: Inline +1 Present / -1, direct count setting, student deletion, subject attendance reset, search & status filtering, and custom CSV report export.
 
 ---
 

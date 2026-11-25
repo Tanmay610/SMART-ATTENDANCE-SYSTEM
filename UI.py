@@ -1,13 +1,10 @@
 import tkinter as tk
 from tkinter import messagebox as mess
-import tkinter.simpledialog as tsd
-import cv2, os
+import os
 import csv
-import numpy as np
 from threading import Thread
 from tkinter import ttk
 from PIL import Image, ImageTk
-import pandas as pd
 import datetime
 import time
 from tkmacosx import Button as MacButton
@@ -15,8 +12,13 @@ from tkmacosx import Button as MacButton
 from Generate_Dataset import Generate_Data
 from Model_train import Model_Training
 from Recognizer import Recognition
+from MongoDB.admin_service import AdminService
+from admin_dashboard import AdminDashboardFrame
+
 
 window = tk.Tk()
+window.title("Smart Attendance System - Khosla")
+
 
 class FullScreenApp(object):
     def __init__(self, master, **kwargs):
@@ -25,49 +27,16 @@ class FullScreenApp(object):
         self._geom = '200x200+0+0'
         master.geometry("{0}x{1}+0+0".format(
             master.winfo_screenwidth() - pad, master.winfo_screenheight() - pad))
-        master.bind('<Escape>', self.toggle_geom)            
+        master.bind('<Escape>', self.toggle_geom)
 
     def toggle_geom(self, event):
         geom = self.master.winfo_geometry()
-        print(geom, self._geom)
         self.master.geometry(self._geom)
         self._geom = geom
 
+
 app = FullScreenApp(window)
-
-class Example(tk.Frame):
-    def __init__(self, master, *pargs):
-        tk.Frame.__init__(self, master, *pargs)
-
-        self.image = Image.open("landscape.png")
-        self.img_copy = self.image.copy()
-
-        self.background_image = ImageTk.PhotoImage(self.image)
-        self.background = tk.Label(self, image=self.background_image)
-        self.background.pack(fill=tk.BOTH, expand=tk.YES)
-        self.background.bind('<Configure>', self._resize_image)
-
-    def _resize_image(self, event):
-        new_width = event.width
-        new_height = event.height
-        self.image = self.img_copy.resize((new_width, new_height))
-        self.background_image = ImageTk.PhotoImage(self.image)
-        self.background.configure(image=self.background_image)
-
-e = Example(window)
-e.pack(fill=tk.BOTH, expand=tk.YES)
-
-ts = time.time()
-date = datetime.datetime.fromtimestamp(ts).strftime('%d-%m-%Y')
-day, month, year = date.split("-")
-
-mont = {
-    '01': 'January', '02': 'February', '03': 'March', '04': 'April',
-    '05': 'May', '06': 'June', '07': 'July', '08': 'August',
-    '09': 'September', '10': 'October', '11': 'November', '12': 'December'
-}
-
-window.title("Smart Attendance System - Khosla")
+admin_service = AdminService()
 
 # Configure TTK Style for modern Treeview & Progressbar
 style = ttk.Style()
@@ -77,38 +46,133 @@ style.configure('Treeview',
                 foreground='#111827',
                 rowheight=26,
                 fieldbackground='#ffffff',
-                font=('Helvetica', 12))
+                font=('Helvetica', 11))
 style.configure('Treeview.Heading',
                 background='#8a2e7f',
                 foreground='#ffffff',
                 relief='flat',
-                font=('Helvetica', 12, 'bold'))
+                font=('Helvetica', 11, 'bold'))
 style.map('Treeview.Heading', background=[('active', '#712367')])
 
-# Top Header Banner
-message3 = tk.Label(window, text="Smart Attendance System", fg="white", bg="#8a2e7f",
-                    width=40, height=1, font=('Helvetica', 28, 'bold'))
-message3.place(relx=0.5, rely=0.08, anchor=tk.CENTER)
+# ==============================================================================
+# TOP NAVIGATION HEADER BAR (with rightmost corner Switch Button)
+# ==============================================================================
+header_bar = tk.Frame(window, bg="#712367", height=64)
+header_bar.pack(fill=tk.X, side=tk.TOP)
+header_bar.pack_propagate(False)
 
-# Date Banner
-frame4 = tk.Frame(window, bg="#8a2e7f")
-frame4.place(relx=0.5, rely=0.15, relwidth=0.22, relheight=0.045, anchor=tk.CENTER)
+# Left: Brand Title & Mode Pill
+brand_box = tk.Frame(header_bar, bg="#712367")
+brand_box.pack(side=tk.LEFT, padx=22)
 
-datef = tk.Label(frame4, text=day + "-" + mont[month] + "-" + year, fg="#ffffff", bg="#262523",
-                 font=('Helvetica', 16, 'bold'))
-datef.pack(fill='both', expand=1)
+tk.Label(
+    brand_box, text="Smart Attendance System", fg="#ffffff", bg="#712367",
+    font=('Helvetica', 22, 'bold')
+).pack(side=tk.LEFT)
+
+mode_badge = tk.Label(
+    brand_box, text="● Attendance Portal", fg="#bbf7d0", bg="#581c51",
+    padx=10, pady=4, font=('Helvetica', 11, 'bold')
+)
+mode_badge.pack(side=tk.LEFT, padx=(14, 0))
+
+# Rightmost corner: Switch Profile / View Button
+right_header = tk.Frame(header_bar, bg="#712367")
+right_header.pack(side=tk.RIGHT, padx=20)
+
+current_view = "portal"  # "portal" or "admin"
+
+
+def switch_view():
+    global current_view
+    if current_view == "portal":
+        current_view = "admin"
+        portal_frame.pack_forget()
+        admin_frame.refresh_dashboard()
+        admin_frame.pack(fill=tk.BOTH, expand=True)
+        switch_btn.config(text="⇄ Switch to Attendance Portal", bg="#15803d", activebackground="#166534")
+        mode_badge.config(text="● Admin / Teacher Profile", fg="#fde68a")
+    else:
+        current_view = "portal"
+        admin_frame.pack_forget()
+        portal_frame.pack(fill=tk.BOTH, expand=True)
+        switch_btn.config(text="⇄ Switch to Admin / Teacher", bg="#111827", activebackground="#1f2937")
+        mode_badge.config(text="● Attendance Portal", fg="#bbf7d0")
+
+
+switch_btn = MacButton(
+    right_header,
+    text="⇄ Switch to Admin / Teacher",
+    command=switch_view,
+    fg="#ffffff",
+    bg="#111827",
+    activebackground="#1f2937",
+    activeforeground="#ffffff",
+    width=235,
+    height=38,
+    borderless=1,
+    font=('Helvetica', 12, 'bold')
+)
+switch_btn.pack(side=tk.RIGHT)
+
+# Live Date & Clock next to Switch Button
+clock_lbl = tk.Label(
+    right_header, text="", fg="#f3e8ff", bg="#581c51",
+    padx=12, pady=6, font=('Helvetica', 12, 'bold')
+)
+clock_lbl.pack(side=tk.RIGHT, padx=(0, 14))
+
+
+def tick_clock():
+    now_str = datetime.datetime.now().strftime('%d %B %Y  |  %I:%M:%S %p')
+    clock_lbl.config(text=now_str)
+    window.after(1000, tick_clock)
+
+
+tick_clock()
+
+# ==============================================================================
+# MAIN CONTENT CONTAINER
+# ==============================================================================
+content_container = tk.Frame(window, bg="#f3f4f6")
+content_container.pack(fill=tk.BOTH, expand=True)
+
+
+# ==============================================================================
+# VIEW 1: ATTENDANCE & ENROLLMENT PORTAL
+# ==============================================================================
+class BackgroundFrame(tk.Frame):
+    def __init__(self, master, *pargs):
+        super().__init__(master, *pargs)
+        self.image = Image.open("landscape.png")
+        self.img_copy = self.image.copy()
+        self.background_image = ImageTk.PhotoImage(self.image)
+        self.background = tk.Label(self, image=self.background_image)
+        self.background.pack(fill=tk.BOTH, expand=tk.YES)
+        self.background.bind('<Configure>', self._resize_image)
+
+    def _resize_image(self, event):
+        if event.width < 10 or event.height < 10:
+            return
+        self.image = self.img_copy.resize((event.width, event.height))
+        self.background_image = ImageTk.PhotoImage(self.image)
+        self.background.configure(image=self.background_image)
+
+
+portal_frame = BackgroundFrame(content_container)
+portal_frame.pack(fill=tk.BOTH, expand=True)
 
 # Left Card: Already Registered
-frame1 = tk.Frame(window, bg="#ffffff", highlightthickness=1, highlightbackground="#e5e7eb")
-frame1.place(relx=0.06, rely=0.20, relwidth=0.38, relheight=0.75)
+frame1 = tk.Frame(portal_frame, bg="#ffffff", highlightthickness=1, highlightbackground="#e5e7eb")
+frame1.place(relx=0.06, rely=0.06, relwidth=0.39, relheight=0.88)
 
 head1 = tk.Label(frame1, text="For Already Registered", fg="white", bg="#8a2e7f",
                  font=('Helvetica', 16, 'bold'), height=2)
 head1.pack(fill=tk.X, side=tk.TOP)
 
 # Right Card: New Enrollment
-frame2 = tk.Frame(window, bg="#ffffff", highlightthickness=1, highlightbackground="#e5e7eb")
-frame2.place(relx=0.56, rely=0.20, relwidth=0.38, relheight=0.75)
+frame2 = tk.Frame(portal_frame, bg="#ffffff", highlightthickness=1, highlightbackground="#e5e7eb")
+frame2.place(relx=0.55, rely=0.06, relwidth=0.39, relheight=0.88)
 
 head2 = tk.Label(frame2, text="For New Enrollment", fg="white", bg="#8a2e7f",
                  font=('Helvetica', 16, 'bold'), height=2)
@@ -133,6 +197,7 @@ txt2 = tk.Entry(frame2, width=22, fg="#111827", bg="#f9fafb", insertbackground="
                 font=('Helvetica', 13))
 txt2.place(relx=0.25, rely=0.34)
 
+
 def get_data():
     Name = txt2.get().strip()
     Roll = txt.get().strip()
@@ -140,6 +205,8 @@ def get_data():
         mess.showwarning("Input Error", "Please enter both Roll Number and Name")
         return
     Generate_Data(Name, Roll)
+    train_status_lbl.config(text=f"Captured samples for {Name}. Ready to train.", fg="#15803d")
+
 
 takeImg = MacButton(frame2, text="Take Images", command=get_data,
                     fg="#ffffff", bg="#8a2e7f", activebackground="#712367", activeforeground="#ffffff",
@@ -147,27 +214,38 @@ takeImg = MacButton(frame2, text="Take Images", command=get_data,
 takeImg.place(relx=0.25, rely=0.44)
 
 # Progress Bar & Training
+train_status_lbl = tk.Label(frame2, text="Model Status: Ready", fg="#6b7280", bg="#ffffff",
+                            font=('Helvetica', 11, 'bold'))
+train_status_lbl.place(relx=0.22, rely=0.56)
+
+
 def update_progress(val):
     progress['value'] = val
+    if val >= 100:
+        train_status_lbl.config(text="Model Status: Training Completed!", fg="#15803d")
+
 
 def progress_Measure():
     steps = [(2000, 20), (8000, 40), (14000, 50), (20000, 60), (25000, 100)]
     for delay, val in steps:
         window.after(delay, update_progress, val)
 
-def bar(): 
+
+def bar():
     progress['value'] = 0
+    train_status_lbl.config(text="Model Status: Training in progress...", fg="#d97706")
     Thread(target=Model_Training, daemon=True).start()
     progress_Measure()
+
 
 trainImg = MacButton(frame2, text="Train The Model", fg="#ffffff", bg="#507d2a",
                      activebackground="#3b5d1f", activeforeground="#ffffff",
                      command=bar, width=300, height=42, borderless=1,
                      font=('Helvetica', 14, 'bold'))
-trainImg.place(relx=0.18, rely=0.62)
+trainImg.place(relx=0.18, rely=0.63)
 
 progress = ttk.Progressbar(frame2, length=260, orient=tk.HORIZONTAL, mode='determinate')
-progress.place(relx=0.22, rely=0.74)
+progress.place(relx=0.22, rely=0.75)
 
 # Watermark label in bottom right corner
 watermark_lbl = tk.Label(frame2, text="Designed & Developed by Tanmay Khosla", fg="#9ca3af", bg="#ffffff",
@@ -183,9 +261,11 @@ v = tk.IntVar()
 v.set(1)
 selection = 1
 
+
 def ShowChoice():
     global selection
     selection = v.get()
+
 
 first = tk.Radiobutton(frame1, text="Hindi", variable=v, command=ShowChoice, value=1,
                        bg="#ffffff", fg="#111827", activebackground="#ffffff", activeforeground="#8a2e7f",
@@ -197,8 +277,11 @@ second = tk.Radiobutton(frame1, text="English", variable=v, command=ShowChoice, 
                         selectcolor="#ffffff", font=('Helvetica', 13, 'bold'))
 second.place(relx=0.55, rely=0.17)
 
+
 def Recognizer():
     Recognition(selection)
+    Show_attendance()
+
 
 trackImg = MacButton(frame1, text="Take Attendance", fg="#ffffff", bg="#507d2a",
                      activebackground="#3b5d1f", activeforeground="#ffffff",
@@ -226,10 +309,11 @@ tv.configure(yscrollcommand=scroll.set)
 tv.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
 scroll.pack(side=tk.RIGHT, fill=tk.Y)
 
+
 def clear_tree():
-    x = tv.get_children()
-    for child in x:
+    for child in tv.get_children():
         tv.delete(child)
+
 
 def Show_attendance():
     clear_tree()
@@ -250,6 +334,7 @@ def Show_attendance():
             attendance = row.get('Attendance', '0')
             tv.insert("", 0, values=(roll, Name, attendance))
 
+
 Show_button = MacButton(frame1, text="Show Attendance", fg="#ffffff", bg="#15803d",
                         activebackground="#166534", activeforeground="#ffffff",
                         command=Show_attendance, width=140, height=34, borderless=1,
@@ -262,13 +347,24 @@ Show_button1 = MacButton(frame1, text="Clear", fg="#ffffff", bg="#b91c1c",
                          font=('Helvetica', 12, 'bold'))
 Show_button1.place(relx=0.60, rely=0.33)
 
+
 def destroy():
     window.destroy()
+
 
 quitWindow = MacButton(frame1, text="Quit Application", fg="#ffffff", bg="#b91c1c",
                        activebackground="#991b1b", activeforeground="#ffffff",
                        command=destroy, width=300, height=38, borderless=1,
                        font=('Helvetica', 13, 'bold'))
 quitWindow.place(relx=0.18, rely=0.84)
+
+# ==============================================================================
+# VIEW 2: ADMIN / TEACHER PROFILE & SUBJECT DASHBOARD
+# ==============================================================================
+admin_frame = AdminDashboardFrame(
+    content_container,
+    service=admin_service,
+    on_data_changed=Show_attendance
+)
 
 window.mainloop()
