@@ -5,32 +5,35 @@ import numpy as np # python code to create numpy array
 import pandas as pd # python code to create pandas dataframe
 import warnings
 import tkinter as tk
+from app_paths import data_path, resource_path, ensure_writable_data
 warnings.filterwarnings("ignore")
 
 
 def Generate_Data(Name,Roll_no):
-
+    ensure_writable_data()
 
     def pushmongo(key,value):
-        myclient = pymongo.MongoClient("mongodb://localhost:27017/")
-        dblist = myclient.list_database_names()
-       
-        mydb = myclient["students"]
+        try:
+            myclient = pymongo.MongoClient("mongodb://localhost:27017/", serverSelectionTimeoutMS=2000)
+            myclient.admin.command("ping")
+            mydb = myclient["students"]
 
-        hindi_subject = mydb["Hindi"]
-        english_subject= mydb["English"]
+            hindi_subject = mydb["Hindi"]
+            english_subject= mydb["English"]
 
-        mydict = [{"Name":key,"Roll_number":value,"Attendance":0}]
-        x = hindi_subject.insert_many(mydict)
-        y = english_subject.insert_many(mydict)
+            mydict = [{"Name":key,"Roll_number":value,"Attendance":0}]
+            hindi_subject.insert_many(mydict)
+            english_subject.insert_many(mydict)
 
-        print("Student Enrolled Successfully in Hindi and English Subjects")
+            print("Student Enrolled Successfully in Hindi and English Subjects")
+        except Exception as exc:
+            print(f"MongoDB offline; skipped database sync during enrollment: {exc}")
 
 
     def input_information():
         name=Name
         roll_no=Roll_no
-        parent_dir="people/"
+        parent_dir=data_path("people")
         final_path=roll_no+name
         path=os.path.join(parent_dir,final_path)
         enter_CSV(name,roll_no)   ## pushing in CSV File
@@ -39,10 +42,15 @@ def Generate_Data(Name,Roll_no):
         
 
     def enter_CSV(name,roll_no):
-        df=pd.read_csv("Students_Enrollment.csv")
+        csv_path = data_path("Students_Enrollment.csv")
+        os.makedirs(os.path.dirname(csv_path), exist_ok=True)
+        if os.path.exists(csv_path):
+            df=pd.read_csv(csv_path)
+        else:
+            df=pd.DataFrame(columns=['Name', 'Roll Number'])
         new_row = pd.DataFrame([{'Name': name, 'Roll Number': roll_no}])
         df = pd.concat([df, new_row], ignore_index=True)
-        df.to_csv("Students_Enrollment.csv",index=False)
+        df.to_csv(csv_path,index=False)
         return
 
     ######## Entering the required details#################
@@ -54,7 +62,7 @@ def Generate_Data(Name,Roll_no):
     pic_no=0
 
     #####################Loading the harcascade classifier#################
-    fa=cv2.CascadeClassifier('FaceDetection/faces.xml')
+    fa=cv2.CascadeClassifier(resource_path('FaceDetection/faces.xml'))
     cap=cv2.VideoCapture(0)
 
     ret=True

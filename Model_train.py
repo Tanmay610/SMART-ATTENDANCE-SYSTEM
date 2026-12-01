@@ -7,17 +7,19 @@ import numpy as np
 import os
 import pandas as pd
 from embedding import emb
+from app_paths import data_path, ensure_writable_data
 
 import warnings
 warnings.filterwarnings("ignore")
 
 
 def Model_Training():
+    ensure_writable_data()
 
     def get_classes():
-    	df=pd.read_csv("Students_Enrollment.csv")
-    	n_classes = df.shape[0]
-    	return(n_classes)
+        df=pd.read_csv(data_path("Students_Enrollment.csv"))
+        n_classes = df.shape[0]
+        return(n_classes)
 
 
     n_classes=get_classes()
@@ -36,11 +38,20 @@ def Model_Training():
     epochs=400
     batch_size=16
 
-    people=sorted(os.listdir('people'))
+    people_dir = data_path('people')
+    people = [
+        d for d in sorted(os.listdir(people_dir))
+        if not d.startswith('.') and os.path.isdir(os.path.join(people_dir, d))
+    ]
 
     for x in people:
-        for i in os.listdir('people/'+x):
-            img=cv2.imread('people'+'/'+x+'/'+i,1)
+        person_dir = os.path.join(people_dir, x)
+        for i in os.listdir(person_dir):
+            if i.startswith('.') or not i.lower().endswith(('.jpg', '.jpeg', '.png')):
+                continue
+            img=cv2.imread(os.path.join(person_dir, i),1)
+            if img is None:
+                continue
             img=cv2.resize(img,(160,160))
             img=img.astype('float')/255.0
             img=np.expand_dims(img,axis=0)
@@ -60,7 +71,9 @@ def Model_Training():
     face_model.compile(optimizer=o,loss='categorical_crossentropy')
 
     face_model.fit(X,y,batch_size=batch_size,epochs=epochs,shuffle='true')
-    face_model.save('Model/Face_recognition.h5')
+    model_path = data_path('Model/Face_recognition.h5')
+    os.makedirs(os.path.dirname(model_path), exist_ok=True)
+    face_model.save(model_path)
     print("Training Completed")
     return
 

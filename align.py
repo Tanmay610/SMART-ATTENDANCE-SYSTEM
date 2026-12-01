@@ -1,9 +1,10 @@
 import cv2
 import dlib     #to detect faces and images
 import numpy as np
+from app_paths import resource_path
 class Allign:
     def __init__(self):
-        self.pred=dlib.shape_predictor("shape_predictor_68_face_landmarks.dat")
+        self.pred=dlib.shape_predictor(resource_path("shape_predictor_68_face_landmarks.dat"))
 
     def tup(self,a,b,c,d): #tup used for rectangular region creation for face 
         return dlib.rectangle(int(a),int(b),int(c),int(d))

@@ -13,3 +13,9 @@ ENV/
 .DS_Store
 .AppleDouble
 .LSOverride
+
+# PyInstaller build artifacts
+build/
+dist/
+*.zip
+

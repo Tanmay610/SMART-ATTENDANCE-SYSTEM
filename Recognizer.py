@@ -5,6 +5,7 @@ import numpy as np
 import os
 from embedding import emb
 from MongoDB.retrieve_pymongo_data import database
+from app_paths import data_path, ensure_writable_data
 
 import warnings
 warnings.filterwarnings("ignore")
@@ -12,9 +13,14 @@ warnings.filterwarnings("ignore")
 
 
 def Recognition(subject):
+    ensure_writable_data()
     label=None
 
-    people=sorted(os.listdir('people'))
+    people_dir = data_path('people')
+    people = [
+        d for d in sorted(os.listdir(people_dir))
+        if not d.startswith('.') and os.path.isdir(os.path.join(people_dir, d))
+    ]
 
 
     lecture=subject
@@ -23,10 +29,13 @@ def Recognition(subject):
     person=None
     
     def Create_labels():
-        people=sorted(os.listdir('people'))
+        folder_list = [
+            d for d in sorted(os.listdir(people_dir))
+            if not d.startswith('.') and os.path.isdir(os.path.join(people_dir, d))
+        ]
         students={}
         attendance_count={}
-        for i in people:
+        for i in folder_list:
             students[(int(i[0])-1)]=i[1:]
             attendance_count[(int(i[0])-1)]=0
         return students,attendance_count
@@ -37,7 +46,9 @@ def Recognition(subject):
     e=emb()
     fd=face()
 
-    model_path = 'Model/Face_recognition.h5' if os.path.exists('Model/Face_recognition.h5') else 'Model/Face_recognition.MODEL'
+    model_h5 = data_path('Model/Face_recognition.h5')
+    model_legacy = data_path('Model/Face_recognition.MODEL')
+    model_path = model_h5 if os.path.exists(model_h5) else model_legacy
     model=load_model(model_path)
 
 

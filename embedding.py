@@ -5,6 +5,7 @@ import tensorflow as tf #provides the deep learning framework
 from tensorflow.keras.layers import Layer
 from tensorflow.keras import Model
 from tensorflow.keras.saving import register_keras_serializable
+from app_paths import resource_path
 
 warnings.filterwarnings("ignore")
 
@@ -27,7 +28,7 @@ class emb:
 
     def __init__(self):
         if emb._model is None:
-            weights_path = "PreTrained_model/facenet_keras.h5"
+            weights_path = resource_path("PreTrained_model/facenet_keras.h5")
             with h5py.File(weights_path, "r") as f:
                 cfg = json.loads(f.attrs["model_config"])
 

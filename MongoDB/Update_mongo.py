@@ -1,6 +1,7 @@
 
 from pymongo import MongoClient
 import pandas as pd
+from app_paths import data_path
 
 class database:
     def __init__(self):
@@ -18,4 +19,4 @@ class database:
              }
              
         df=pd.DataFrame(data,columns=["name","attendance"])
-        df.to_csv("attendance.csv",index=True)
+        df.to_csv(data_path("attendance.csv"),index=True)

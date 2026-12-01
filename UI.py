@@ -7,13 +7,16 @@ from tkinter import ttk
 from PIL import Image, ImageTk
 import datetime
 import time
-from tkmacosx import Button as MacButton
 
+from ui_widgets import MacButton
+from app_paths import ensure_writable_data, resource_path, data_path
 from Generate_Dataset import Generate_Data
 from Model_train import Model_Training
 from Recognizer import Recognition
 from MongoDB.admin_service import AdminService
 from admin_dashboard import AdminDashboardFrame
+
+ensure_writable_data()
 
 
 window = tk.Tk()
@@ -144,7 +147,7 @@ content_container.pack(fill=tk.BOTH, expand=True)
 class BackgroundFrame(tk.Frame):
     def __init__(self, master, *pargs):
         super().__init__(master, *pargs)
-        self.image = Image.open("landscape.png")
+        self.image = Image.open(resource_path("landscape.png"))
         self.img_copy = self.image.copy()
         self.background_image = ImageTk.PhotoImage(self.image)
         self.background = tk.Label(self, image=self.background_image)
@@ -318,9 +321,9 @@ def clear_tree():
 def Show_attendance():
     clear_tree()
     if selection == 1:
-        subject = "Hindi_attendance/Hindi_Attendance.csv"
+        subject = data_path("Hindi_attendance/Hindi_Attendance.csv")
     else:
-        subject = "English_attendance/English_Attendance.csv"
+        subject = data_path("English_attendance/English_Attendance.csv")
 
     if not os.path.exists(subject):
         mess.showinfo("No Records", "No attendance records found for this class.")

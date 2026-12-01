@@ -1,0 +1,12 @@
+tensorflow
+keras
+h5py
+numpy
+pandas
+scikit-learn
+opencv-python
+pillow
+pymongo
+dnspython
+tkmacosx; sys_platform == "darwin"
+pyinstaller

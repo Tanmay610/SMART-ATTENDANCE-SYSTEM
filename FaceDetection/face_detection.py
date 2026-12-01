@@ -1,8 +1,9 @@
 import cv2
+from app_paths import resource_path
 
 class face:
     def __init__(self):
-        self.cascade=cv2.CascadeClassifier('FaceDetection/faces.xml')
+        self.cascade=cv2.CascadeClassifier(resource_path('FaceDetection/faces.xml'))
         self.x=None
         self.y=None
         self.w=None

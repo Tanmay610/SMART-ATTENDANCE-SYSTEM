@@ -3,6 +3,7 @@ import csv
 from datetime import datetime
 from pymongo import MongoClient
 import pandas as pd
+from app_paths import data_path
 
 
 class AdminService:
@@ -74,7 +75,7 @@ class AdminService:
 
     def _count_face_samples(self, roll_no, name):
         """Count captured face images in people/ matching roll_no+name."""
-        people_dir = "people"
+        people_dir = data_path("people")
         if not os.path.isdir(people_dir):
             return 0
         target_exact = f"{roll_no}{name}"
@@ -191,7 +192,7 @@ class AdminService:
         if custom_path:
             df.to_csv(custom_path, index=False)
             return custom_path
-        folder = f"{subject}_attendance"
+        folder = data_path(f"{subject}_attendance")
         os.makedirs(folder, exist_ok=True)
         out_path = os.path.join(folder, f"{subject}_Attendance.csv")
         df.to_csv(out_path, index=True)

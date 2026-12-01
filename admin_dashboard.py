@@ -1,6 +1,6 @@
 import tkinter as tk
 from tkinter import ttk, messagebox, simpledialog, filedialog
-from tkmacosx import Button as MacButton
+from ui_widgets import MacButton
 from MongoDB.admin_service import AdminService
 
 
