@@ -47,8 +47,7 @@ Create and activate the virtual environment:
 ```bash
 uv venv .venv --python 3.11
 source .venv/bin/activate
-uv pip install -r Requirements/CPU_Req.txt
-uv pip install tkmacosx
+uv pip install -r requirements.txt
 ```
 
 Make sure MongoDB service is active:

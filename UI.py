@@ -1,22 +1,24 @@
 import tkinter as tk
-from tkinter import messagebox as mess
+from tkinter import filedialog, messagebox as mess
 import os
 import csv
+import queue
 from threading import Thread
 from tkinter import ttk
 from PIL import Image, ImageTk
 import datetime
-import time
 
 from ui_widgets import MacButton
 from app_paths import ensure_writable_data, resource_path, data_path
-from Generate_Dataset import Generate_Data
+from Generate_Dataset import Enroll_From_Images, Generate_Data
 from Model_train import Model_Training
-from Recognizer import Recognition
+from Recognizer import Recognition, recognize_image_file, warmup_recognition
 from MongoDB.admin_service import AdminService
 from admin_dashboard import AdminDashboardFrame
 
 ensure_writable_data()
+# Pre-warm FaceNet, classifier, detector, and DB client in background for instant camera launch
+Thread(target=warmup_recognition, daemon=True).start()
 
 
 window = tk.Tk()
@@ -207,38 +209,98 @@ def get_data():
     if not Name or not Roll:
         mess.showwarning("Input Error", "Please enter both Roll Number and Name")
         return
-    Generate_Data(Name, Roll)
-    train_status_lbl.config(text=f"Captured samples for {Name}. Ready to train.", fg="#15803d")
+    try:
+        count = Generate_Data(Name, Roll, master=window)
+        if count > 0:
+            train_status_lbl.config(text=f"Captured {count} samples for {Name}. Click Train The Model.", fg="#15803d")
+        else:
+            train_status_lbl.config(text="Capture stopped with 0 samples.", fg="#d97706")
+    except Exception as exc:
+        mess.showerror("Camera Error", str(exc))
+
+
+def upload_enrollment_photos():
+    Name = txt2.get().strip()
+    Roll = txt.get().strip()
+    if not Name or not Roll:
+        mess.showwarning("Input Error", "Please enter both Roll Number and Name")
+        return
+    paths = filedialog.askopenfilenames(
+        title="Select Student Face Image(s)",
+        filetypes=[("Image files", "*.jpg *.jpeg *.png *.bmp *.webp")],
+    )
+    if not paths:
+        return
+    saved = Enroll_From_Images(Name, Roll, paths)
+    if saved > 0:
+        train_status_lbl.config(text=f"Saved {saved} sample(s) for {Name}. Click Train The Model.", fg="#15803d")
+        mess.showinfo("Images Uploaded", f"Added {saved} face sample(s) for {Name} (Roll: {Roll}).\nNow click 'Train The Model'.")
+    else:
+        mess.showwarning("No Valid Images", "Could not read any valid images from selection.")
 
 
 takeImg = MacButton(frame2, text="Take Images", command=get_data,
                     fg="#ffffff", bg="#8a2e7f", activebackground="#712367", activeforeground="#ffffff",
-                    width=230, height=38, borderless=1, font=('Helvetica', 13, 'bold'))
-takeImg.place(relx=0.25, rely=0.44)
+                    width=145, height=38, borderless=1, font=('Helvetica', 12, 'bold'))
+takeImg.place(relx=0.14, rely=0.44)
+
+uploadImg = MacButton(frame2, text="Upload Photos", command=upload_enrollment_photos,
+                      fg="#ffffff", bg="#6b21a8", activebackground="#581c87", activeforeground="#ffffff",
+                      width=145, height=38, borderless=1, font=('Helvetica', 12, 'bold'))
+uploadImg.place(relx=0.52, rely=0.44)
 
 # Progress Bar & Training
 train_status_lbl = tk.Label(frame2, text="Model Status: Ready", fg="#6b7280", bg="#ffffff",
-                            font=('Helvetica', 11, 'bold'))
-train_status_lbl.place(relx=0.22, rely=0.56)
+                            font=('Helvetica', 11, 'bold'), anchor=tk.CENTER)
+train_status_lbl.place(relx=0.08, rely=0.56, relwidth=0.84)
+
+_training_state = {"running": False, "queue": queue.Queue()}
 
 
-def update_progress(val):
-    progress['value'] = val
-    if val >= 100:
-        train_status_lbl.config(text="Model Status: Training Completed!", fg="#15803d")
+def _poll_training_queue():
+    q = _training_state["queue"]
+    done = False
+    while not q.empty():
+        kind, pct, msg = q.get_nowait()
+        if kind == "progress":
+            progress['value'] = pct
+            color = "#15803d" if pct >= 100 else "#d97706"
+            train_status_lbl.config(text=f"Model Status: {msg}", fg=color)
+            if pct >= 100:
+                done = True
+        elif kind == "error":
+            progress['value'] = 0
+            train_status_lbl.config(text="Model Status: Training Failed", fg="#b91c1c")
+            mess.showerror("Training Error", msg)
+            done = True
+
+    if done:
+        _training_state["running"] = False
+        trainImg.config(state=tk.NORMAL)
+    elif _training_state["running"]:
+        window.after(80, _poll_training_queue)
 
 
-def progress_Measure():
-    steps = [(2000, 20), (8000, 40), (14000, 50), (20000, 60), (25000, 100)]
-    for delay, val in steps:
-        window.after(delay, update_progress, val)
+def _run_training(q):
+    try:
+        def on_progress(pct, msg):
+            q.put(("progress", pct, msg))
+
+        Model_Training(progress_callback=on_progress)
+    except Exception as exc:
+        q.put(("error", 0, str(exc)))
 
 
 def bar():
+    if _training_state["running"]:
+        return
+    _training_state["running"] = True
+    _training_state["queue"] = queue.Queue()
+    trainImg.config(state=tk.DISABLED)
     progress['value'] = 0
-    train_status_lbl.config(text="Model Status: Training in progress...", fg="#d97706")
-    Thread(target=Model_Training, daemon=True).start()
-    progress_Measure()
+    train_status_lbl.config(text="Model Status: Starting training...", fg="#d97706")
+    Thread(target=_run_training, args=(_training_state["queue"],), daemon=True).start()
+    window.after(80, _poll_training_queue)
 
 
 trainImg = MacButton(frame2, text="Train The Model", fg="#ffffff", bg="#507d2a",
@@ -268,6 +330,7 @@ selection = 1
 def ShowChoice():
     global selection
     selection = v.get()
+    Show_attendance(silent=True)
 
 
 first = tk.Radiobutton(frame1, text="Hindi", variable=v, command=ShowChoice, value=1,
@@ -282,15 +345,54 @@ second.place(relx=0.55, rely=0.17)
 
 
 def Recognizer():
-    Recognition(selection)
-    Show_attendance()
+    try:
+        marked = Recognition(selection, master=window)
+        Show_attendance()
+        if "admin_frame" in globals():
+            admin_frame.refresh_dashboard()
+        if marked:
+            names = ", ".join(f"{m['name']} ({m['roll_no']})" for m in marked)
+            mess.showinfo("Attendance Marked", f"Marked present: {names}")
+    except Exception as exc:
+        mess.showerror("Recognition Error", str(exc))
+
+
+def Recognize_photo():
+    path = filedialog.askopenfilename(
+        title="Select Photo to Mark Attendance",
+        filetypes=[("Image files", "*.jpg *.jpeg *.png *.bmp *.webp")],
+    )
+    if not path:
+        return
+    try:
+        marked, faces_found = recognize_image_file(selection, path)
+        Show_attendance()
+        if "admin_frame" in globals():
+            admin_frame.refresh_dashboard()
+        if marked:
+            names = "\n".join(f"• {m['name']} (Roll: {m['roll_no']}, Match: {int(m['score'] * 100)}%)" for m in marked)
+            mess.showinfo("Attendance Marked", f"Attendance updated for:\n{names}")
+        else:
+            mess.showwarning(
+                "No Match Found",
+                f"Checked {faces_found} face(s) in the photo, but none matched an enrolled student with high confidence.\n"
+                "Make sure you enrolled the student and clicked 'Train The Model'.",
+            )
+    except Exception as exc:
+        mess.showerror("Photo Recognition Error", str(exc))
 
 
 trackImg = MacButton(frame1, text="Take Attendance", fg="#ffffff", bg="#507d2a",
                      activebackground="#3b5d1f", activeforeground="#ffffff",
-                     command=Recognizer, width=300, height=40, borderless=1,
-                     font=('Helvetica', 14, 'bold'))
-trackImg.place(relx=0.18, rely=0.25)
+                     command=Recognizer, width=165, height=40, borderless=1,
+                     font=('Helvetica', 13, 'bold'))
+trackImg.place(relx=0.10, rely=0.25)
+
+photoTrackImg = MacButton(frame1, text="Mark from Photo", fg="#ffffff", bg="#2563eb",
+                          activebackground="#1d4ed8", activeforeground="#ffffff",
+                          command=Recognize_photo, width=155, height=40, borderless=1,
+                          font=('Helvetica', 13, 'bold'))
+photoTrackImg.place(relx=0.52, rely=0.25)
 
 # Treeview & Scrollbar
 tree_container = tk.Frame(frame1, bg="#ffffff")
@@ -318,7 +420,7 @@ def clear_tree():
         tv.delete(child)
 
 
-def Show_attendance():
+def Show_attendance(silent=False):
     clear_tree()
     if selection == 1:
         subject = data_path("Hindi_attendance/Hindi_Attendance.csv")
@@ -326,7 +428,8 @@ def Show_attendance():
         subject = data_path("English_attendance/English_Attendance.csv")
 
     if not os.path.exists(subject):
-        mess.showinfo("No Records", "No attendance records found for this class.")
+        if not silent:
+            mess.showinfo("No Records", "No attendance records found for this class.")
         return
 
     with open(subject, newline="") as f:
@@ -370,4 +473,5 @@ admin_frame = AdminDashboardFrame(
     on_data_changed=Show_attendance
 )
 
+Show_attendance(silent=True)
 window.mainloop()

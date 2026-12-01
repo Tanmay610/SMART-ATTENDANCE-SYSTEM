@@ -14,6 +14,10 @@ ENV/
 .AppleDouble
 .LSOverride
 
+# Environment variables / secrets
+.env
+.env.*
+
 # PyInstaller build artifacts
 build/
 dist/

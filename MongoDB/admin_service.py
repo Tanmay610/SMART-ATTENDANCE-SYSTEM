@@ -1,9 +1,9 @@
 import os
-import csv
-from datetime import datetime
+import time
 from pymongo import MongoClient
 import pandas as pd
 from app_paths import data_path
+from MongoDB.config import MONGO_SERVER_SELECTION_TIMEOUT_MS, get_mongodb_uri
 
 
 class AdminService:
@@ -11,32 +11,77 @@ class AdminService:
 
     SUBJECTS = ("Hindi", "English")
 
-    def __init__(self, uri="mongodb://localhost:27017/", db_name="students"):
-        self.uri = uri
+    def __init__(self, uri=None, db_name="students"):
+        self.uri = uri or get_mongodb_uri()
         self.db_name = db_name
         self.client = None
         self.db = None
+        self._last_ping_ok = 0.0
         self.connect()
 
     def connect(self):
         try:
-            self.client = MongoClient(self.uri, serverSelectionTimeoutMS=2000)
+            self.client = MongoClient(
+                self.uri,
+                serverSelectionTimeoutMS=MONGO_SERVER_SELECTION_TIMEOUT_MS,
+            )
             self.client.admin.command("ping")
             self.db = self.client[self.db_name]
+            self._last_ping_ok = time.monotonic()
+            self.seed_from_csvs_if_empty()
             return True
         except Exception:
             self.db = None
+            self._last_ping_ok = 0.0
             return False
 
-    def is_connected(self):
-        if self.client is None:
+    def is_connected(self, force_ping=False):
+        if self.client is None or self.db is None:
             return self.connect()
+        if not force_ping and (time.monotonic() - self._last_ping_ok) < 5.0:
+            return True
         try:
             self.client.admin.command("ping")
+            self._last_ping_ok = time.monotonic()
             return True
         except Exception:
             self.db = None
+            self._last_ping_ok = 0.0
             return False
+
+    def seed_from_csvs_if_empty(self):
+        """Seed empty MongoDB subject collections from existing local CSVs (one-time Atlas sync)."""
+        if self.db is None:
+            return
+        for subj in self.SUBJECTS:
+            col = self.db[subj]
+            if col.estimated_document_count() > 0:
+                continue
+            csv_path = data_path(f"{subj}_attendance/{subj}_Attendance.csv")
+            docs = []
+            if os.path.exists(csv_path):
+                df = pd.read_csv(csv_path, dtype=str).fillna("")
+                for _, row in df.iterrows():
+                    name = str(row.get("Name", "")).strip()
+                    roll = str(row.get("Roll Number", "")).strip()
+                    if not name:
+                        continue
+                    try:
+                        att = int(float(row.get("Attendance", 0) or 0))
+                    except ValueError:
+                        att = 0
+                    docs.append({"Name": name, "Roll_number": roll, "Attendance": max(0, att)})
+            if not docs:
+                enroll_csv = data_path("Students_Enrollment.csv")
+                if os.path.exists(enroll_csv):
+                    df = pd.read_csv(enroll_csv, dtype=str).fillna("")
+                    for _, row in df.iterrows():
+                        name = str(row.get("Name", "")).strip()
+                        roll = str(row.get("Roll Number", "")).strip()
+                        if name:
+                            docs.append({"Name": name, "Roll_number": roll, "Attendance": 0})
+            if docs:
+                col.insert_many(docs)
 
     def get_profile(self):
         """Return the saved teacher/admin profile or sensible defaults."""

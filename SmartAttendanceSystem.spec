@@ -9,9 +9,7 @@ block_cipher = None
 datas = []
 asset_entries = [
     ("landscape.png", "."),
-    ("shape_predictor_68_face_landmarks.dat", "."),
     ("Students_Enrollment.csv", "."),
-    ("images", "images"),
     ("PreTrained_model", "PreTrained_model"),
     ("Model_architecture", "Model_architecture"),
     ("FaceDetection", "FaceDetection"),
@@ -44,6 +42,7 @@ hiddenimports = [
     "PIL.Image",
     "PIL.ImageTk",
     "pymongo",
+    "dotenv",
     "dns",
     "dns.resolver",
     "h5py",
@@ -58,6 +57,7 @@ hiddenimports = [
     "tkinter.filedialog",
     "Model_architecture.modelArch",
     "FaceDetection.face_detection",
+    "MongoDB.config",
     "MongoDB.admin_service",
     "MongoDB.retrieve_pymongo_data",
     "app_paths",
